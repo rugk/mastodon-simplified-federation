@@ -68,7 +68,58 @@ async function handleWebRequest(requestDetails) {
     MastodonRedirect.setTabToModify(detectModule.getTabToModify.bind(null, requestDetails));
     MastodonRedirect.enableLoadReplace(detectModule.shouldLoadReplace.bind(null, requestDetails));
 
-    // and get data and pass to redirect
+    return redirectInteraction(detectModule, interaction, url, requestDetails);
+}
+
+/**
+ * Handles a remote interaction requested by the Mastodon content script.
+ *
+ * The content script sends the URL it would otherwise have to open in a new
+ * tab, so no request to the remote server is needed: since Mastodon 4, these
+ * URLs do not exist there and would just show a 404 page before the redirect.
+ *
+ * @private
+ * @param {Object} message
+ * @param {Object} sender
+ * @returns {Promise}
+ */
+async function handleInteractionMessage(message, sender) {
+    const url = new URL(message.url);
+    const [software, interaction] = getInteractionType(url);
+
+    if (software !== FEDIVERSE_TYPE.MASTODON || !sender.tab || url.origin !== new URL(sender.url).origin) {
+        throw new Error(`unexpected interaction request for "${message.url}"`);
+    }
+
+    // clear cache of settings
+    await AddonSettings.loadOptions();
+    const redirectInMainWindow = await AddonSettings.get("redirectInMainWindow");
+
+    // either redirect the tab the button was clicked in (keeping the remote
+    // page in the history) or open a new tab next to it
+    MastodonRedirect.setTabToModify(() => (
+        redirectInMainWindow ? sender.tab.id : MastodonRedirect.newTabNextTo(sender.tab.id)
+    ));
+    MastodonRedirect.enableLoadReplace(() => false);
+
+    return redirectInteraction(MastodonDetect, interaction, url, {
+        url: message.url,
+        tabId: sender.tab.id,
+        originUrl: sender.url
+    });
+}
+
+/**
+ * Gets the data for the interaction and redirects to the own Mastodon server.
+ *
+ * @private
+ * @param {Object} detectModule
+ * @param {Symbol} interaction
+ * @param {URL} url
+ * @param {Object} requestDetails
+ * @returns {Promise}
+ */
+async function redirectInteraction(detectModule, interaction, url, requestDetails) {
     switch (interaction) {
     case INTERACTION_TYPE.FOLLOW: {
         const remoteUser = await detectModule.getUsername(url, requestDetails);
@@ -168,6 +219,22 @@ async function onTabUpdate(tabId, changeInfo) {
 }
 
 /**
+ * Handles messages from the content scripts.
+ *
+ * @param {Object} message
+ * @param {Object} sender
+ * @returns {Promise|undefined}
+ */
+function onMessage(message, sender) {
+    if (!message || message.type !== "triggerRemoteInteraction") {
+        // not for this module
+        return undefined;
+    }
+
+    return handleInteractionMessage(message, sender).catch(handleError).catch(console.error);
+}
+
+/**
  * Init AutoRemoteFollower module.
  *
  * @function
@@ -177,6 +244,8 @@ function init() {
     NetworkTools.webRequestListen(["http://*/*", "https://*/*"], "onBeforeRequest", (requestDetails) => {
         return handleWebRequest(requestDetails).catch(handleError).catch(console.error);
     }, ["requestBody"]);
+
+    browser.runtime.onMessage.addListener(onMessage);
 
     browser.tabs.onUpdated.addListener(onTabUpdate, {
         properties: ["url"]

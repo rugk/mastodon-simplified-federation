@@ -1,6 +1,22 @@
 "use strict";
 
 /**
+ * Asks the background script to handle the remote interaction for the given path.
+ *
+ * The paths (/interact/<id>, /users/<name>/remote_follow) are the ones AutoRemoteFollow
+ * intercepts. They are not opened in a tab, as they do not exist on Mastodon >= 4.
+ *
+ * @param {string} path
+ * @returns {void}
+ */
+function triggerRemoteInteraction(path) {
+    browser.runtime.sendMessage({
+        type: "triggerRemoteInteraction",
+        url: new URL(path, window.location.href).href
+    }).catch(console.error);
+}
+
+/**
  * Replacement onClick handler for Follow button.
  * 
  * @param {Event} event 
@@ -10,8 +26,38 @@ function onClickFollow(event) {
     event.stopPropagation();
     event.preventDefault();
     const username = window.location.pathname.split("/").find(pathPart => pathPart.startsWith('@'));
-    // activate AutoRemoteFollow
-    window.open(`/users/${username}/remote_follow`, "_blank");
+    triggerRemoteInteraction(`/users/${username}/remote_follow`);
+}
+
+/**
+ * Returns the (local) ID of the toot the clicked element belongs to.
+ *
+ * @param {HTMLElement} target
+ * @returns {string}
+ */
+function getTootId(target) {
+    // Mastodon < 5
+    const legacyStatus = target.closest(".status.status-public[data-id], .status.status-unlisted[data-id]");
+    if (legacyStatus !== null) {
+        const rawId = legacyStatus.getAttribute("data-id");
+        return rawId.slice(0, 2) === "f-" ? rawId.slice(2) : rawId;
+    }
+
+    // Mastodon >= 5: data-id is the ID of the boost for boosted toots, so
+    // prefer the permalink, which always points to the original toot
+    const status = target.closest("._comp_status__root[data-id]");
+    if (status !== null) {
+        const permalink = status.querySelector("a._comp_status_header__date[href]");
+        if (permalink !== null) {
+            const permalinkUrl = new URL(permalink.getAttribute("href"), window.location.href);
+            if (permalinkUrl.origin === window.location.origin) {
+                return permalinkUrl.pathname.split("/").slice(-1)[0];
+            }
+        }
+        return status.getAttribute("data-id");
+    }
+
+    return window.location.pathname.split("/").slice(-1)[0];
 }
 
 /**
@@ -23,18 +69,8 @@ function onClickFollow(event) {
 function onClickInteract(event) {
     event.stopPropagation();
     event.preventDefault();
-    const articleElement = event.target.closest(".status.status-public[data-id], .status.status-unlisted[data-id]");
-    const getId = () => {
-        const rawId = articleElement.getAttribute("data-id");
-        return rawId.slice(0, 2) === "f-" ? rawId.slice(2) : rawId;
-    };
-    const tootId = (
-        articleElement === null
-            ? window.location.pathname.split("/").slice(-1)[0]
-            : getId()
-    );
-    // activate AutoRemoteFollow
-    window.open(`/interact/${tootId}`, "_blank");
+    const tootId = getTootId(event.target);
+    triggerRemoteInteraction(`/interact/${tootId}`);
 }
 
 /**
@@ -106,9 +142,16 @@ async function isLoggedIn() {
  * @returns {void}
  */
 async function injectFollowButton() {
+    const LEGACY_FOLLOW_SELECTOR = "#mastodon .account__header__tabs__buttons button:first-of-type"; // Mastodon < 5
+    const FOLLOW_SELECTOR = "#mastodon button._comp_account_header__followButton"; // Mastodon >= 5 (desktop and mobile layout)
     try {
-        const followButton = await waitForElement("#mastodon .account__header__tabs__buttons button:first-of-type", false);
-        followButton.addEventListener("click", onClickFollow);
+        const followButtons = await waitForElement([
+            LEGACY_FOLLOW_SELECTOR,
+            FOLLOW_SELECTOR,
+        ].join(","), true);
+        followButtons.forEach((followButton) => {
+            followButton.addEventListener("click", onClickFollow);
+        });
     } catch (error) {
         // Follow button failed to appear
     }
@@ -124,11 +167,17 @@ async function injectInteractionButtons() {
     const TIMELINE_SELECTOR = "#mastodon .item-list[role='feed'] article[data-id] .status__action-bar button"; // timeline / user profile
     const STATUS_NO_REPLIES_SELECTOR = "#mastodon .detailed-status__wrapper .detailed-status__action-bar button"; // status with no replies
     const STATUS_WITH_REPLIES_SELECTOR = "#mastodon .status__wrapper .status__action-bar button"; // status with replies
+    // Mastodon >= 5: reply, boost/quote, favourite and bookmark (toggles), but
+    // not share and "more", which also work without being logged in
+    const ACTIONS_SELECTOR = "#mastodon ._comp_status__actions button:not(._comp_button__iconOnly)";
+    const ACTIONS_TOGGLE_SELECTOR = "#mastodon ._comp_status__actions button[aria-pressed]";
     try {
         const replyButtons = await waitForElement([
             TIMELINE_SELECTOR,
             STATUS_NO_REPLIES_SELECTOR,
             STATUS_WITH_REPLIES_SELECTOR,
+            ACTIONS_SELECTOR,
+            ACTIONS_TOGGLE_SELECTOR,
         ].join(","), true,);
         replyButtons.forEach((button) => {
             try {
