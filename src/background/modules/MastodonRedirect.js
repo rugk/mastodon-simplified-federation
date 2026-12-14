@@ -13,9 +13,22 @@ let loadReplace = () => true; // default
 let tabToModify = () => null; // default
 
 /**
+ * Returns a value for the function passed to setTabToModify(), to open the
+ * redirect in a new tab next to the given one instead of modifying a tab.
+ *
+ * @public
+ * @param {int} openerTabId
+ * @returns {Object}
+ */
+export function newTabNextTo(openerTabId) {
+    return {openerTabId};
+}
+
+/**
  * Add function to return which tab should be redirected.
  *
- * By default, it's the currently loaded tab (null).
+ * By default, it's the currently loaded tab (null). The function may also
+ * return the result of newTabNextTo() to open a new tab.
  *
  * @public
  * @param {function} doModifyWhichTab
@@ -37,6 +50,28 @@ export function enableLoadReplace(doLoadReplace) {
 }
 
 /**
+ * Opens the URL in the tab to modify, or in a new tab (see newTabNextTo()).
+ *
+ * @private
+ * @param {string} url
+ * @param {int|null|Object} tabTarget the result of the tabToModify function
+ * @param {boolean} loadReplaceTab
+ * @returns {Promise} int|null, ID of the tab the URL is loaded in
+ */
+async function openUrl(url, tabTarget, loadReplaceTab) {
+    if (tabTarget !== null && typeof tabTarget === "object") {
+        const newTab = await browser.tabs.create({
+            url,
+            openerTabId: tabTarget.openerTabId
+        });
+        return newTab.id;
+    }
+
+    const tab = await NetworkTools.redirectToWebsite(url, tabTarget, loadReplaceTab);
+    return tab ? tab.id : tabTarget;
+}
+
+/**
  * Redirects to a API endpoint of Mastodon for remote following.
  *
  * @private
@@ -48,17 +83,19 @@ async function triggerRemoteAction(uri) {
     const ownMastodon = await AddonSettings.get("ownMastodon");
 
     // wait for promises of dependencies to finish
-    const tabIdToModify = await tabToModify();
-    const loadReplaceTab = await loadReplace(tabIdToModify);
+    const tabTarget = await tabToModify();
+    const loadReplaceTab = await loadReplace(tabTarget);
 
     // skip the subscribe/interact API if it is not needed, because it is your
     // own server
     if (uri.startsWith(`https://${ownMastodon.server}`)) {
         // just redirect to given input URL, if it is one the same server
-        return NetworkTools.redirectToWebsite(uri, tabIdToModify, loadReplaceTab);
+        return openUrl(uri, tabTarget, loadReplaceTab);
     }
 
     const mastodonApiUrl = await Mastodon.getSubscribeApiUrl(ownMastodon, uri);
+    // only known once the URL is opened, as a new tab gets its ID then
+    let redirectedTabId = null;
 
     // observe triggered request, so we can make sure it worked
     NetworkTools.waitForWebRequest(mastodonApiUrl).then(async (requestDetails) => {
@@ -84,11 +121,12 @@ async function triggerRemoteAction(uri) {
 
         // redirect and always replace site, as before an invalid site has been loaded
         // (we never need to preserve an invalid site)
-        NetworkTools.redirectToWebsite(mastodonApiUrl, tabIdToModify, true);
+        NetworkTools.redirectToWebsite(mastodonApiUrl, redirectedTabId, true);
     });
 
     // finally redirect
-    return NetworkTools.redirectToWebsite(mastodonApiUrl, tabIdToModify, loadReplaceTab);
+    redirectedTabId = await openUrl(mastodonApiUrl, tabTarget, loadReplaceTab);
+    return redirectedTabId;
 }
 
 /**

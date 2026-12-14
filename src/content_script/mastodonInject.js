@@ -1,6 +1,22 @@
 "use strict";
 
 /**
+ * Asks the background script to handle the remote interaction for the given path.
+ *
+ * The paths (/interact/<id>, /users/<name>/remote_follow) are the ones AutoRemoteFollow
+ * intercepts. They are not opened in a tab, as they do not exist on Mastodon >= 4.
+ *
+ * @param {string} path
+ * @returns {void}
+ */
+function triggerRemoteInteraction(path) {
+    browser.runtime.sendMessage({
+        type: "triggerRemoteInteraction",
+        url: new URL(path, window.location.href).href
+    }).catch(console.error);
+}
+
+/**
  * Replacement onClick handler for Follow button.
  * 
  * @param {Event} event 
@@ -10,8 +26,7 @@ function onClickFollow(event) {
     event.stopPropagation();
     event.preventDefault();
     const username = window.location.pathname.split("/").find(pathPart => pathPart.startsWith('@'));
-    // activate AutoRemoteFollow
-    window.open(`/users/${username}/remote_follow`, "_blank");
+    triggerRemoteInteraction(`/users/${username}/remote_follow`);
 }
 
 /**
@@ -55,8 +70,7 @@ function onClickInteract(event) {
     event.stopPropagation();
     event.preventDefault();
     const tootId = getTootId(event.target);
-    // activate AutoRemoteFollow
-    window.open(`/interact/${tootId}`, "_blank");
+    triggerRemoteInteraction(`/interact/${tootId}`);
 }
 
 /**
