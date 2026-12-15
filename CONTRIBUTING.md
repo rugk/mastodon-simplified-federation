@@ -47,6 +47,8 @@ See the **common guide** on how to [start coding](https://github.com/TinyWebEx/c
 
 * Test dir: [`src/tests/`](src/tests/)
 * EsLint config for tests: [`src/tests/.eslintrc`](src/tests/.eslintrc)
+* Run them in the browser: load the add-on as a temporary add-on and open `moz-extension://<UUID>/tests/index.html` (the UUID is shown in `about:debugging`).
+* Run them from the command line, as the CI does: `node scripts/run-tests.mjs` (needs Node.js 22 or later and Firefox; set `FIREFOX` to use another Firefox executable).
 
 ## Need ideas?
 
