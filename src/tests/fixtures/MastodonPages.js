@@ -2,7 +2,7 @@
  * Stripped-down markup of logged-out Mastodon pages, keeping only what the
  * content script looks at (classes, data-id, links).
  *
- * Mastodon 5: copied from mastodon.social (v5.0.2).
+ * Mastodon 5: based on mastodon.social (v5.0.2), simplified by hand.
  * Mastodon 4: built from the v4.7.9 source (components/status.jsx,
  * components/status_action_bar, features/status), as no 4.x instance was
  * at hand. The account header there is already the one of Mastodon 5.
@@ -11,9 +11,22 @@
  */
 
 /**
- * Wraps the content of the UI into a Mastodon page.
+ * Returns the main element of the Mastodon UI with the given content.
  *
  * @param {string} content
+ * @returns {string}
+ */
+export function ui(content) {
+    return `<div class="ui">${content}</div>`;
+}
+
+/**
+ * Wraps the content of the UI into a Mastodon page.
+ *
+ * With null as content, the page is as before the Mastodon UI is rendered:
+ * the #mastodon element is still empty.
+ *
+ * @param {string|null} content
  * @param {boolean} [loggedIn=false]
  * @returns {string}
  */
@@ -27,11 +40,7 @@ export function page(content, loggedIn = false) {
 
     return `
         <script id="initial-state" type="application/json">${initialState}</script>
-        <div id="mastodon">
-            <div class="ui">
-                ${content}
-            </div>
-        </div>
+        <div id="mastodon">${content === null ? "" : ui(content)}</div>
     `;
 }
 
@@ -163,6 +172,13 @@ export const MASTODON_5 = Object.freeze({
         </div>
     `,
 });
+
+// a toot loaded into the timeline later, e.g. when scrolling down
+export const MASTODON_5_LATER_TOOT = `
+    <article data-id="110000000000000005">
+        ${status5({id: "110000000000000005", permalink: "/@alice/110000000000000005"})}
+    </article>
+`;
 
 export const MASTODON_4 = Object.freeze({
     // /@alice: a public and an unlisted toot

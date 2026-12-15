@@ -2,7 +2,7 @@ import "https://unpkg.com/mocha@5.2.0/mocha.js"; /* globals mocha */
 import "https://unpkg.com/chai@4.1.2/chai.js"; /* globals chai */
 import "https://unpkg.com/sinon@6.1.5/pkg/sinon.js"; /* globals sinon */
 
-import { MASTODON_4, MASTODON_5, PROFILE, page } from "./fixtures/MastodonPages.js";
+import { MASTODON_4, MASTODON_5, MASTODON_5_LATER_TOOT, PROFILE, page, ui } from "./fixtures/MastodonPages.js";
 
 const CONTENT_SCRIPT = "/content_script/mastodonInject.js";
 
@@ -10,12 +10,21 @@ const CONTENT_SCRIPT = "/content_script/mastodonInject.js";
 const loadedFrames = [];
 
 /**
+ * Waits until the pending promises and DOM observers have run.
+ *
+ * @returns {Promise}
+ */
+function nextTask() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
  * Loads the content script into a frame showing the given Mastodon page.
  *
  * The frame gets the path of the page, so the content script sees the same
  * location as on the real instance, and a fake browser.runtime.sendMessage.
  *
- * @param {string} content the content of the UI, see fixtures/MastodonPages.js
+ * @param {string|null} content the content of the UI, see fixtures/MastodonPages.js
  * @param {string} path
  * @param {boolean} [loggedIn=false]
  * @returns {Promise<{frame: HTMLIFrameElement, sendMessage: Function}>}
@@ -49,7 +58,7 @@ async function loadMastodonPage(content, path, loggedIn = false) {
     });
 
     // the buttons are already there, so the injection only waits for promises
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTask();
 
     return {frame, sendMessage};
 }
@@ -176,6 +185,28 @@ describe("content script: mastodonInject", function () {
 
             const expected = interactionMessage(frame, "/users/@alice/remote_follow");
             chai.assert.deepEqual(sendMessage.args, [[expected], [expected]]);
+        });
+    });
+
+    describe("buttons added later", function () {
+        it("redirects the buttons of a page rendered after the script has loaded", async function () {
+            const {frame, sendMessage} = await loadMastodonPage(null, "/@alice");
+
+            frame.contentDocument.getElementById("mastodon").innerHTML = ui(MASTODON_5.accountTimeline);
+            await nextTask();
+            getButtons(frame, "article[data-id='110000000000000001'] ._comp_status__actions button")[0].click();
+
+            chai.assert.deepEqual(sendMessage.args, [[interactionMessage(frame, "/interact/110000000000000001")]]);
+        });
+
+        it("redirects the buttons of toots added to the timeline later", async function () {
+            const {frame, sendMessage} = await loadMastodonPage(MASTODON_5.accountTimeline, "/@alice");
+
+            frame.contentDocument.querySelector("[role='feed']").insertAdjacentHTML("beforeend", MASTODON_5_LATER_TOOT);
+            await nextTask();
+            getButtons(frame, "article[data-id='110000000000000005'] ._comp_status__actions button")[0].click();
+
+            chai.assert.deepEqual(sendMessage.args, [[interactionMessage(frame, "/interact/110000000000000005")]]);
         });
     });
 
