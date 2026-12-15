@@ -2,7 +2,7 @@ import "https://unpkg.com/mocha@5.2.0/mocha.js"; /* globals mocha */
 import "https://unpkg.com/chai@4.1.2/chai.js"; /* globals chai */
 import "https://unpkg.com/sinon@6.1.5/pkg/sinon.js"; /* globals sinon */
 
-import { MASTODON_4, MASTODON_5, MASTODON_5_LATER_TOOT, PROFILE, page, ui } from "./fixtures/MastodonPages.js";
+import { MASTODON_4, MASTODON_5, MASTODON_5_LATER_TOOT, PROFILE, PROFILE_4_3, PROFILE_4_5, page, ui } from "./fixtures/MastodonPages.js";
 
 const CONTENT_SCRIPT = "/content_script/mastodonInject.js";
 
@@ -175,7 +175,7 @@ describe("content script: mastodonInject", function () {
     });
 
     describe("Follow button", function () {
-        it("redirects the Follow button of both layouts (Mastodon 4.7 and 5)", async function () {
+        it("redirects the Follow button of both layouts (Mastodon 4.6 and later)", async function () {
             const {frame, sendMessage} = await loadMastodonPage(PROFILE, "/@alice");
             const followButtons = getButtons(frame, "button._comp_account_header__followButton");
 
@@ -183,6 +183,33 @@ describe("content script: mastodonInject", function () {
                 button.click();
             }
 
+            const expected = interactionMessage(frame, "/users/@alice/remote_follow");
+            chai.assert.deepEqual(sendMessage.args, [[expected], [expected]]);
+        });
+
+        it("redirects the Follow button and not copy link and menu (Mastodon 4.3 and 4.4)", async function () {
+            const {frame, sendMessage} = await loadMastodonPage(PROFILE_4_3, "/@alice");
+            const [copyLink, menu, follow] = getButtons(frame, ".account__header__tabs__buttons button");
+
+            copyLink.click();
+            menu.click();
+            sinon.assert.notCalled(sendMessage);
+
+            follow.click();
+            chai.assert.deepEqual(sendMessage.args, [[interactionMessage(frame, "/users/@alice/remote_follow")]]);
+        });
+
+        it("redirects the Follow button of both layouts and not copy link and menu (Mastodon 4.5)", async function () {
+            const {frame, sendMessage} = await loadMastodonPage(PROFILE_4_5, "/@alice");
+
+            for (const button of getButtons(frame, ".account__header__buttons button.icon-button")) {
+                button.click();
+            }
+            sinon.assert.notCalled(sendMessage);
+
+            for (const button of getButtons(frame, ".account__header__buttons button.button")) {
+                button.click();
+            }
             const expected = interactionMessage(frame, "/users/@alice/remote_follow");
             chai.assert.deepEqual(sendMessage.args, [[expected], [expected]]);
         });

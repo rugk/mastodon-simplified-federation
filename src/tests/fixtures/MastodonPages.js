@@ -5,7 +5,8 @@
  * Mastodon 5: based on mastodon.social (v5.0.2), simplified by hand.
  * Mastodon 4: built from the v4.7.9 source (components/status.jsx,
  * components/status_action_bar, features/status), as no 4.x instance was
- * at hand. The account header there is already the one of Mastodon 5.
+ * at hand. The account header there is already the one of Mastodon 5, which
+ * came with 4.6; the older ones are built from the 4.3.0 and 4.5.0 source.
  *
  * @module tests/fixtures/MastodonPages
  */
@@ -212,7 +213,45 @@ export const MASTODON_4 = Object.freeze({
     `,
 });
 
-// /@alice: the account header (Mastodon 4.7 and 5), with the Follow button
+// /@alice: the account header of Mastodon 4.3 and 4.4 (logged out, without
+// navigator.share): copy link, menu, then Follow
+export const PROFILE_4_3 = `
+    <div class="account__header">
+        <div class="account__header__bar">
+            <div class="account__header__tabs">
+                <a class="avatar" href="/@alice"></a>
+                <div class="account__header__tabs__buttons">
+                    <button type="button" title="Copy link to profile" class="icon-button optional copyable"><svg class="icon"></svg></button>
+                    <button type="button" title="Menu" class="icon-button"><svg class="icon"></svg></button>
+                    <button type="button" class="button">Follow</button>
+                </div>
+            </div>
+        </div>
+    </div>
+`;
+
+// /@alice: the account header of Mastodon 4.5, with the Follow button in both
+// the desktop and the mobile layout
+export const PROFILE_4_5 = `
+    <div class="account__header">
+        <div class="account__header__bar">
+            <div class="account__header__tabs">
+                <a class="avatar" href="/@alice"></a>
+                <div class="account__header__buttons account__header__buttons--desktop">
+                    <button type="button" class="button account__header__follow-button">Follow</button>
+                    <button type="button" title="Copy link to profile" class="icon-button optional copyable"><svg class="icon"></svg></button>
+                    <button type="button" title="Menu" class="icon-button"><svg class="icon"></svg></button>
+                </div>
+            </div>
+            <div class="account__header__buttons account__header__buttons--mobile">
+                <button type="button" class="button account__header__follow-button">Follow</button>
+                <button type="button" title="Menu" class="icon-button"><svg class="icon"></svg></button>
+            </div>
+        </div>
+    </div>
+`;
+
+// /@alice: the account header (Mastodon 4.6 and later), with the Follow button
 // in both the desktop and the mobile layout
 export const PROFILE = `
     <div class="_comp_account_header__barWrapper">

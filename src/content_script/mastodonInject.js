@@ -142,11 +142,15 @@ async function isLoggedIn() {
  * @returns {void}
  */
 async function injectFollowButton() {
-    const LEGACY_FOLLOW_SELECTOR = "#mastodon .account__header__tabs__buttons button:first-of-type"; // Mastodon < 5
-    const FOLLOW_SELECTOR = "#mastodon button._comp_account_header__followButton"; // Mastodon >= 5 (desktop and mobile layout)
+    // Mastodon < 4.6: the Follow button is the only "button" (the others are
+    // icon buttons), but not the first one since 4.3
+    const LEGACY_FOLLOW_SELECTOR = "#mastodon .account__header__tabs__buttons button.button"; // Mastodon < 4.5
+    const LEGACY_FOLLOW_SELECTOR_4_5 = "#mastodon .account__header__buttons button.button"; // Mastodon 4.5 (desktop and mobile layout)
+    const FOLLOW_SELECTOR = "#mastodon button._comp_account_header__followButton"; // Mastodon >= 4.6 (desktop and mobile layout)
     try {
         const followButtons = await waitForElement([
             LEGACY_FOLLOW_SELECTOR,
+            LEGACY_FOLLOW_SELECTOR_4_5,
             FOLLOW_SELECTOR,
         ].join(","), true);
         followButtons.forEach((followButton) => {
