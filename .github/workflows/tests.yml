@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: "Unit tests (Firefox)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      # Firefox is preinstalled on the runner
+      - name: "Run the tests in Firefox"
+        run: node scripts/run-tests.mjs

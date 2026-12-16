@@ -1,6 +1,22 @@
 "use strict";
 
 /**
+ * Asks the background script to handle the remote interaction for the given path.
+ *
+ * The paths (/interact/<id>, /users/<name>/remote_follow) are the ones AutoRemoteFollow
+ * intercepts. They are not opened in a tab, as they do not exist on Mastodon >= 4.
+ *
+ * @param {string} path
+ * @returns {void}
+ */
+function triggerRemoteInteraction(path) {
+    browser.runtime.sendMessage({
+        type: "triggerRemoteInteraction",
+        url: new URL(path, window.location.href).href
+    }).catch(console.error);
+}
+
+/**
  * Replacement onClick handler for Follow button.
  * 
  * @param {Event} event 
@@ -10,8 +26,7 @@ function onClickFollow(event) {
     event.stopPropagation();
     event.preventDefault();
     const username = window.location.pathname.split("/").find(pathPart => pathPart.startsWith('@'));
-    // activate AutoRemoteFollow
-    window.open(`/users/${username}/remote_follow`, "_blank");
+    triggerRemoteInteraction(`/users/${username}/remote_follow`);
 }
 
 /**
@@ -55,8 +70,7 @@ function onClickInteract(event) {
     event.stopPropagation();
     event.preventDefault();
     const tootId = getTootId(event.target);
-    // activate AutoRemoteFollow
-    window.open(`/interact/${tootId}`, "_blank");
+    triggerRemoteInteraction(`/interact/${tootId}`);
 }
 
 /**
@@ -128,11 +142,15 @@ async function isLoggedIn() {
  * @returns {void}
  */
 async function injectFollowButton() {
-    const LEGACY_FOLLOW_SELECTOR = "#mastodon .account__header__tabs__buttons button:first-of-type"; // Mastodon < 5
-    const FOLLOW_SELECTOR = "#mastodon button._comp_account_header__followButton"; // Mastodon >= 5 (desktop and mobile layout)
+    // Mastodon < 4.6: the Follow button is the only "button" (the others are
+    // icon buttons), but not the first one since 4.3
+    const LEGACY_FOLLOW_SELECTOR = "#mastodon .account__header__tabs__buttons button.button"; // Mastodon < 4.5
+    const LEGACY_FOLLOW_SELECTOR_4_5 = "#mastodon .account__header__buttons button.button"; // Mastodon 4.5 (desktop and mobile layout)
+    const FOLLOW_SELECTOR = "#mastodon button._comp_account_header__followButton"; // Mastodon >= 4.6 (desktop and mobile layout)
     try {
         const followButtons = await waitForElement([
             LEGACY_FOLLOW_SELECTOR,
+            LEGACY_FOLLOW_SELECTOR_4_5,
             FOLLOW_SELECTOR,
         ].join(","), true);
         followButtons.forEach((followButton) => {
